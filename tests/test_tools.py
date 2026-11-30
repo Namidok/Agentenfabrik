@@ -123,6 +123,20 @@ def test_notes_are_separate_per_agent(world):
     assert run_tool(world, "notes.read", spec=make_spec("agent-two")) == "(no notes yet)"
 
 
+def test_a_note_already_saved_is_not_added_again(world):
+    assert run_tool(world, "notes.append", text="Format: Decisions, then Action items.") == "Note saved."
+    out = run_tool(world, "notes.append", text="  format:  decisions, then action items. ")
+    assert "Already noted" in out
+    assert (world / "data" / "writer-agent" / "notes.md").read_text() == "Format: Decisions, then Action items.\n"
+
+
+def test_a_new_line_inside_a_longer_note_is_still_saved(world):
+    run_tool(world, "notes.append", text="Owner names in bold at the start of each item.")
+    assert run_tool(world, "notes.append", text="Owner names in bold\nAlways add a date.") == "Note saved."
+    assert run_tool(world, "notes.append", text="bold") == "Note saved."  # a word of a saved line is not that line
+    assert run_tool(world, "notes.read").count("Owner names in bold") == 2
+
+
 def test_notes_append_needs_text(world):
     with pytest.raises(ToolError, match="text"):
         run_tool(world, "notes.append")

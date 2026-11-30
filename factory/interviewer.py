@@ -33,10 +33,11 @@ Only these tools exist. Anything the tools above cannot do is NOT possible. That
 Find out, asking at most two short questions per turn:
 1. What the agent should do, and what the user will give it.
 2. Which folders it may read, which folders (if any) it may write files into, and which websites (if any) it may visit. It may only touch folders and websites you agree on.
-3. How it is started: manually, on a schedule, or when a file appears.
-4. Anything it must never do.
+3. Anything it must never do.
 
-Set ready to true only when you know the goal, the folders and the trigger. Do not write the spec yet. Keep every reply under 60 words."""
+An agent starts only when the user sends it a message. Running on a schedule or when a file appears is not possible yet.
+
+Set ready to true only when you know the goal and the folders. Do not write the spec yet. Keep every reply under 60 words."""
 
 BUILD_PROMPT = """You write the configuration for a small AI agent from an interview transcript.
 
@@ -46,7 +47,7 @@ Tools that exist right now:
 Rules:
 - name: lowercase letters, digits and hyphens only, for example note-summarizer.
 - goal: one clear sentence.
-- system_prompt: 2 to 5 sentences telling the agent how to behave, including every restriction the user stated. Describe only what the listed tools can do. Never say the agent may modify, write, create or delete files, use the internet or run commands unless a listed tool does that.
+- system_prompt: 2 to 5 sentences telling the agent how to behave, including every restriction the user stated. Describe only what the listed tools can do. Never say the agent may modify, write, create or delete files, use the internet or run commands unless a listed tool does that. Say when to use each tool you chose; never tell the agent to avoid or not use its tools.
 - tools: only the tools the goal needs.
 - fs_read: only the folders the user agreed to, written as they said them, for example ./notes.
 - fs_write: only folders the user agreed the agent may write into. Leave it empty if the agent never writes files. Add fs.write to tools only if the agent must create files.
@@ -55,8 +56,7 @@ Rules:
 - Add code.run to tools only if the agent must compile and run C++ programs.
 - Add code.check_name to tools only if the agent must check whether a C++ function, class or header exists.
 - Use at most 6 tools.
-- mode: conversational if the user talks back and forth with the agent, otherwise task.
-- trigger_type: manual unless the user asked for a schedule or a file watcher. A schedule needs a cron expression. A file_watch needs watch_path."""
+- mode: conversational if the user talks back and forth with the agent, otherwise task."""
 
 TURN_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -81,16 +81,9 @@ def draft_schema() -> dict[str, Any]:
             "fs_read": {"type": "array", "items": {"type": "string"}},
             "fs_write": {"type": "array", "items": {"type": "string"}},
             "network": {"type": "array", "items": {"type": "string"}},
-            "trigger_type": {
-                "type": "string",
-                "enum": ["manual", "schedule", "file_watch"],
-            },
-            "cron": {"type": "string"},
-            "watch_path": {"type": "string"},
         },
-        "required": [
-            "name", "goal", "system_prompt", "mode", "tools", "fs_read", "fs_write", "network", "trigger_type",
-        ],
+        # No trigger: agents only start when the user sends a message, so Nova must not offer one.
+        "required": ["name", "goal", "system_prompt", "mode", "tools", "fs_read", "fs_write", "network"],
     }
 
 
@@ -111,11 +104,8 @@ def interview_turn(
 
 
 def draft_to_spec(d: dict[str, Any]) -> AgentSpec:
-    trigger: dict[str, Any] = {"type": d.get("trigger_type", "manual")}
-    if trigger["type"] == "schedule":
-        trigger["cron"] = d.get("cron") or None
-    if trigger["type"] == "file_watch":
-        trigger["path"] = d.get("watch_path") or None
+    # Always manual: nothing starts an agent on a schedule or a file yet, so a drafted trigger would do nothing.
+    trigger: dict[str, Any] = {"type": "manual"}
     return AgentSpec.model_validate({
         "name": d.get("name", ""),
         "goal": d.get("goal", ""),
@@ -123,7 +113,8 @@ def draft_to_spec(d: dict[str, Any]) -> AgentSpec:
         "mode": d.get("mode", "task"),
         "tools": d.get("tools", []),
         "permissions": {"fs_read": d.get("fs_read", []), "fs_write": d.get("fs_write", []), "network": d.get("network", []), "shell": any(t.startswith(("code.", "script.")) for t in d.get("tools", []))},
-        "memory": {"notes": any(t.startswith("notes.") for t in d.get("tools", []))},
+        "memory": {"notes": any(t.startswith("notes.") for t in d.get("tools", [])),
+                   "srs": any(t.startswith("srs.") for t in d.get("tools", []))},
         "trigger": trigger,
     })
 

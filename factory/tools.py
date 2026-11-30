@@ -117,12 +117,20 @@ def notes_read(ctx: ToolContext, args: dict[str, Any]) -> str:
     return text
 
 
+def _note_line(line: str) -> str:
+    return " ".join(line.split()).casefold()
+
+
 def notes_append(ctx: ToolContext, args: dict[str, Any]) -> str:
     text = args.get("text")
     if not isinstance(text, str) or not text.strip():
         raise ToolError("Argument 'text' is required and must be non-empty text.")
     f = ctx.notes_file
     existing = f.read_text(encoding="utf-8") if f.is_file() else ""
+    # A task agent starts fresh every time and tends to save the same thing again; repeats would fill the notes.
+    saved = {_note_line(line) for line in existing.splitlines()} - {""}
+    if all(_note_line(line) in saved for line in text.splitlines() if line.strip()):
+        return "Already noted: this is in your notes already, nothing was added."
     entry = text.strip() + "\n"
     if len(existing) + len(entry) > NOTES_MAX_CHARS:
         raise ToolError(

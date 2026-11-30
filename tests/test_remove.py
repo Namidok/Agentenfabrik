@@ -62,7 +62,7 @@ def test_removing_an_agent_moves_its_spec_to_the_trash(client, world, trash):
     folder, moved = trash
     r = client.delete("/api/agents/demo-agent", headers=HEADERS)
     assert r.status_code == 200
-    assert r.json() == {"removed": "demo-agent", "file": "demo.yaml", "notes_moved": False}
+    assert r.json() == {"removed": "demo-agent", "file": "demo.yaml", "notes_moved": False, "cards_moved": False}
     assert moved == ["demo.yaml"]
     assert not (world / "specs" / "demo.yaml").exists()
     assert (folder / "demo.yaml").exists()  # recoverable, not destroyed
@@ -88,6 +88,41 @@ def test_notes_move_too_when_requested(client, world, trash):
     assert r.json()["notes_moved"] is True
     assert moved == ["demo.yaml", "notes.md"]
     assert not (notes / "notes.md").exists()
+
+
+def test_an_emptied_data_folder_goes_too(client, world, trash):
+    notes = world / "data" / "demo-agent"
+    notes.mkdir(parents=True)
+    (notes / "notes.md").write_text("Project: Atlas\n")
+    client.delete("/api/agents/demo-agent?notes=true", headers=HEADERS)
+    assert not notes.exists()
+
+
+def test_flashcards_are_listed_and_go_with_the_notes(client, world, trash):
+    folder, moved = trash
+    data = world / "data" / "demo-agent"
+    data.mkdir(parents=True)
+    (data / "cards.db").write_bytes(b"cards")
+    assert client.get("/api/agents").json()["agents"][0]["has_cards"] is True
+    r = client.delete("/api/agents/demo-agent?notes=true", headers=HEADERS)
+    assert r.json()["cards_moved"] is True and moved == ["demo.yaml", "cards.db"]
+    assert not data.exists()
+
+
+def test_flashcards_stay_unless_asked_for(client, world, trash):
+    data = world / "data" / "demo-agent"
+    data.mkdir(parents=True)
+    (data / "cards.db").write_bytes(b"cards")
+    assert client.delete("/api/agents/demo-agent", headers=HEADERS).json()["cards_moved"] is False
+    assert (data / "cards.db").exists()
+
+
+def test_a_data_folder_with_kept_notes_stays(client, world, trash):
+    notes = world / "data" / "demo-agent"
+    notes.mkdir(parents=True)
+    (notes / "notes.md").write_text("Project: Atlas\n")
+    client.delete("/api/agents/demo-agent", headers=HEADERS)
+    assert (notes / "notes.md").read_text() == "Project: Atlas\n"
 
 
 def test_failed_notes_move_does_not_undo_the_removal(client, world, monkeypatch):

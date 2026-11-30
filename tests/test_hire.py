@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from factory import server
 from factory.scheduler import ModelScheduler
-from factory.llm import LLMResponse, MockProvider, ProviderError
+from factory.llm import LLMResponse, MockProvider, ProviderError, ToolCall
 
 HEADERS = {"x-agentfactory": "1"}
 FORM = {
@@ -139,6 +139,95 @@ def test_agents_without_an_appearance_still_load(client, world):
     (world / "specs" / "old.yaml").write_text('name: old-timer\ngoal: "An agent from before the hiring form"\n')
     agent = client.get("/api/agents").json()["agents"][0]
     assert agent["display_name"] == "" and agent["color"] == "" and agent["hair"] == ""
+
+
+# ---------- from hiring to work ----------
+
+MEETING = {
+    "name": "meeting-notes",
+    "goal": "Turn rough meeting notes into a tidy summary and save it in the sandbox.",
+    "mode": "task",
+    "tools": ["fs.write", "notes.append", "notes.read"],
+    "fs_write": ["./sandbox"],
+}
+FORMAT = "Format: a Decisions section, then Action items with the owner in bold."
+
+
+def use(name, **args):
+    return LLMResponse(tool_calls=[ToolCall(name, args)])
+
+
+def run_task(ws, text):
+    """Send one message; return the tool results it produced and the reply."""
+    ws.send_json({"type": "message", "text": text})
+    tools = []
+    while True:
+        msg = ws.receive_json()
+        if msg["event"] == "trace" and msg["payload"]["event"] == "tool":
+            tools.append(msg["payload"])
+        if msg["event"] in ("reply", "error"):
+            return tools, msg["payload"]
+
+
+def test_a_new_hire_gets_to_work_and_remembers_between_tasks(client, world, monkeypatch):
+    """Hire through the page's API, then give the agent two jobs over the chat, as the user does."""
+    assert post(client, "/api/hire", MEETING).status_code == 200
+    assert [a["name"] for a in client.get("/api/agents").json()["agents"]] == ["meeting-notes"]
+
+    scripts = iter([
+        [],  # the session made when the chat opens; a task agent starts a new one for every message
+        [use("fs_write", path="./sandbox/sync.md", content="## Decisions\n- Demo moves to 12 Dec\n"),
+         use("notes_append", text=FORMAT), LLMResponse(content="Saved sync.md.")],
+        [use("fs_write", path="./sandbox/review.md", content="## Decisions\n- Blue palette\n"),
+         use("notes_append", text=FORMAT), LLMResponse(content="Saved review.md.")],
+    ])
+    providers = []
+
+    def make(cfg):
+        providers.append(MockProvider(next(scripts)))
+        return providers[-1]
+
+    monkeypatch.setattr(server, "make_provider", make)
+    with client.websocket_connect("ws://127.0.0.1/ws/chat/meeting-notes") as ws:
+        assert ws.receive_json()["payload"] == {"agent": "meeting-notes", "mode": "task"}
+        tools, reply = run_task(ws, "Summarise today's sync and remember my format.")
+        assert reply["ok"] is True and reply["text"] == "Saved sync.md."
+        assert [t["name"] for t in tools] == ["fs_write", "notes_append"]
+        tools, reply = run_task(ws, "Summarise the design review in my usual format.")
+        assert reply["ok"] is True and reply["text"] == "Saved review.md."
+
+    assert (world / "sandbox" / "sync.md").read_text().startswith("## Decisions")
+    assert (world / "sandbox" / "review.md").is_file()
+    # the second task started fresh, yet its prompt carried the saved format
+    second = "\n".join(str(m["content"]) for m in providers[2].calls[0]["messages"])
+    assert FORMAT in second
+    # and saving the same format again did not grow the notes
+    assert "Already noted" in tools[1]["output"]
+    assert (world / "data" / "meeting-notes" / "notes.md").read_text() == FORMAT + "\n"
+
+
+def test_a_flashcard_agent_can_be_hired(client, world):
+    form = {"name": "word-coach", "goal": "Quiz me on German words every day.", "mode": "conversational",
+            "tools": ["srs.add", "srs.due", "srs.review"]}
+    r = post(client, "/api/hire", form)
+    assert r.status_code == 200, r.json()
+    assert "srs: true" in (world / "specs" / "word-coach.yaml").read_text()
+
+
+def test_a_name_with_leftover_notes_gets_a_heads_up(client, world):
+    old = world / "data" / "meeting-notes"
+    old.mkdir(parents=True)
+    (old / "notes.md").write_text("Notes of an earlier agent with this name.\n")
+    notes = post(client, "/api/hire/preview", MEETING).json()["notes"]
+    assert any("left saved notes in data/meeting-notes/notes.md" in n for n in notes)
+
+
+def test_leftover_notes_do_not_matter_to_an_agent_without_memory(client, world):
+    old = world / "data" / "note-helper"
+    old.mkdir(parents=True)
+    (old / "notes.md").write_text("Notes of an earlier agent with this name.\n")
+    notes = post(client, "/api/hire/preview", FORM).json()["notes"]
+    assert not any("left saved notes" in n for n in notes)
 
 
 DRAFT = {

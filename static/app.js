@@ -885,8 +885,9 @@
     } else {
       const where = Office.where(chat.agent);
       // same words as the office tooltip, so the two never disagree
-      if (where && where.place === "lounge") { ico = "coffee"; text = where.label; }
-      else if (where && where.place === "walking") { ico = "desk"; text = where.label; }
+      if (!where) { ico = "info"; text = "Not in the office"; }
+      else if (where.place === "lounge") { ico = "coffee"; text = where.label; }
+      else if (where.place === "walking") { ico = where.dest === "desk" ? "desk" : "coffee"; text = where.label; }
     }
     $("chat-state").className = `chat-state ${cls}`;
     $("chat-state-icon").className = `ico ico-${ico}`;
@@ -1385,7 +1386,9 @@
     $("remove-title").textContent = `Remove ${pretty(name)}?`;
     $("remove-text").textContent = `Its spec file (specs/${agent.file || `${name}.yaml`}) will be moved to the Trash, ` +
       "so you can put it back from there. The conversation on screen is not saved.";
-    $("remove-notes-row").hidden = !agent.has_notes;
+    const memory = [agent.has_notes && "saved notes", agent.has_cards && "flashcards"].filter(Boolean);
+    $("remove-notes-row").hidden = !memory.length;
+    $("remove-notes-text").textContent = `Also move its ${memory.join(" and ")} to the Trash`;
     $("remove-notes").checked = false;
     $("remove-error").hidden = true;
     $("remove-confirm").disabled = false;
@@ -1411,7 +1414,8 @@
       const result = await response.json().catch(() => ({}));
       removeDialog.close();
       if (state.current === name) deselect();
-      toast(`${pretty(name)} has left`, `specs/${result.file || `${name}.yaml`} is in the Trash${result.notes_moved ? ", with its notes" : ""}.`, "info", { icon: "trash" });
+      const moved = [result.notes_moved && "notes", result.cards_moved && "flashcards"].filter(Boolean);
+      toast(`${pretty(name)} has left`, `specs/${result.file || `${name}.yaml`} is in the Trash${moved.length ? `, with its ${moved.join(" and ")}` : ""}.`, "info", { icon: "trash" });
       await loadAgents();
     } catch (error) {
       $("remove-error").textContent = error.message;

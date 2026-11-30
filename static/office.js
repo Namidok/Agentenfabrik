@@ -39,7 +39,7 @@
     { id: "ext3", kind: "stand", x: 420, y: 258, exit: { x: 420, y: 258 }, grp: "south" },
   ];
   const SAYINGS = {
-    sit: ["NICE BREAK", "AHH...", "LONG DAY?"], nap: ["NAP TIME", "SO SLEEPY..."], coffee: ["MMM, COFFEE", "NEED CAFFEINE"],
+    sit: ["NICE BREAK", "AHH...", "LONG DAY?"], nap: ["ZZZ"], coffee: ["MMM, COFFEE", "NEED CAFFEINE"],
     arcade: ["GG!", "ONE MORE ROUND", "NEW HIGH SCORE!"], stand: ["HMM...", "ANY NEWS?", "STRETCH TIME"],
   };
 
@@ -74,6 +74,21 @@
   const rnd = Math.round;
   const rand = (a, b) => a + Math.random() * (b - a);
   const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + "." : s);
+  // A name too long for a nameplate keeps its leading whole words, and shortens the next one only when at least
+  // four letters stay ("MEETING NOTES HELPER" -> "MEETING NOTES", "GERMAN TEACHER" -> "GERMAN TEACH.", never
+  // "MEETING NOT."). 13 characters is the most a 64-pixel desk holds: 13 * 4 - 1 + 12 = 63 pixels.
+  function fitLabel(name, n = 13) {
+    const s = name.toUpperCase().trim();
+    if (s.length <= n) return s;
+    let out = "";
+    for (const word of s.split(/\s+/)) {
+      const room = n - (out ? out.length + 1 : 0);
+      if (word.length <= room) { out = out ? `${out} ${word}` : word; continue; }
+      if (room >= 5) out = `${out ? `${out} ` : ""}${word.slice(0, room - 1)}.`;
+      break;
+    }
+    return out || clip(s, n);
+  }
 
   // ---------- time ----------
 
@@ -421,7 +436,7 @@
     const accent = a.color, sel = selected === a.name, hot = highlighted === a.name || hover === a.name || (a.pulseUntil || 0) > clock || focusName === a.name;
     const working = a.status === "working", waiting = a.status === "queued";
     const ledColor = !a.runnable ? "#ffcf5a" : a.alert ? "#ff6a5a" : working ? accent : waiting ? "#ffcf5a" : "#9aa0b4";
-    const label = clip(a.label.toUpperCase(), 12);
+    const label = fitLabel(a.label);
     const pw = Math.max(36, P.measure(label) + 12);
     R(g, cx - pw / 2, y0 + 37, pw, 8, sel ? P.alpha(accent, 0.95) : "rgba(30,24,40,0.92)");
     R(g, cx - pw / 2, y0 + 37, pw, 1, accent);
@@ -448,7 +463,7 @@
       const bx = rnd(a.x) - 12, by = rnd(a.y) - 31;
       A.selectionBrackets(g, bx, by, 24, 34, focusName === a.name ? "#ffd166" : a.color, sel ? 2 : 1);
     }
-    if (sel || hot) P.draw(g, clip(a.label.toUpperCase(), 12), a.x, a.y + 3, "#ffffff", "center", "#2b2230");
+    if (sel || hot) P.draw(g, fitLabel(a.label), a.x, a.y + 3, "#ffffff", "center", "#2b2230");
     if (a.alert) P.draw(g, "!", a.x, a.y - 38, "#ff6a5a", "center", "#2b2230");
   }
 
@@ -993,6 +1008,6 @@
     cycleTime,
     getTime() { return { theme: env.theme, label: env.label, preview: S.PRESETS[presetIndex].hour != null ? S.PRESETS[presetIndex].name : null }; },
     isWalking: () => [...agents.values()].some((a) => a.walker),
-    where(name) { const a = agents.get(name); return a ? { place: a.place, spot: a.spotId, label: placeWord(a), x: Math.round(a.x), y: Math.round(a.y) } : null; },
+    where(name) { const a = agents.get(name); return a ? { place: a.place, spot: a.spotId, label: placeWord(a), dest: a.walker ? a.walker.dest : null, x: Math.round(a.x), y: Math.round(a.y) } : null; },
   };
 })();

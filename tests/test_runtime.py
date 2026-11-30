@@ -55,6 +55,18 @@ def test_list_read_and_answer(world):
     assert outputs[1] == "Hello from the sandbox."
 
 
+@pytest.mark.parametrize("said", ["Final answer: Two files.", "**Final answer:** Two files.",
+                                  "## Final Answer: Two files.", "FINAL ANSWER:Two files."])
+def test_a_final_answer_label_is_dropped(world, said):
+    result = run_agent(make_spec(), "go", MockProvider([resp(said)]), base_dir=world)
+    assert result.final_text == "Two files."
+
+
+def test_final_answer_in_a_sentence_is_kept(world):
+    result = run_agent(make_spec(), "go", MockProvider([resp("Final answer is two files.")]), base_dir=world)
+    assert result.final_text == "Final answer is two files."
+
+
 def test_path_outside_allowed_folder_is_denied(world):
     provider = MockProvider([
         resp(calls=[call("fs_read", path="./secret.txt")]),

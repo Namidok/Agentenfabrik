@@ -157,6 +157,10 @@ def spec_files() -> dict[str, Path]:
     return found
 
 
+def _cards_file(spec: AgentSpec) -> Path:
+    return ROOT / "data" / spec.name / "cards.db"  # where factory/srs.py keeps an agent's flashcards
+
+
 def summarize(spec: AgentSpec, models: list[str] | None, file: Path | None = None) -> dict[str, Any]:
     missing = [t for t in spec.tools if t not in IMPLEMENTED]
     model, source = model_for(spec.model, SETTINGS)
@@ -175,6 +179,7 @@ def summarize(spec: AgentSpec, models: list[str] | None, file: Path | None = Non
         "memory": spec.memory.model_dump(),
         "warnings": permission_warnings(spec, ROOT),
         "has_notes": ToolContext(spec, ROOT).notes_file.is_file(),
+        "has_cards": _cards_file(spec).is_file(),
         "file": file.name if file else "",
         "display_name": spec.appearance.display_name or "",
         "color": spec.appearance.color or "",
@@ -289,6 +294,19 @@ def api_remove_agent(name: str, request: Request, notes: bool = False) -> dict[s
             result["notes_moved"] = True
         except Exception as e:  # the agent is already gone; say that the notes stayed
             result["notes_error"] = f"The notes could not be moved ({type(e).__name__})."
+    # "notes" asks for the agent's whole memory: its flashcards go with its notes.
+    cards_file = _cards_file(spec)
+    result["cards_moved"] = False
+    if notes and cards_file.is_file():
+        try:
+            move_to_trash(cards_file)
+            result["cards_moved"] = True
+        except Exception as e:
+            result["cards_error"] = f"The flashcards could not be moved ({type(e).__name__})."
+    try:
+        notes_file.parent.rmdir()  # only when nothing is left in it; kept notes or cards keep the folder
+    except OSError:
+        pass
     return result
 
 
@@ -411,6 +429,12 @@ def _form_notes(form: HireForm, spec: AgentSpec) -> list[str]:
         path = Path(raw).expanduser()
         if not (path if path.is_absolute() else ROOT / path).exists():
             notes.append(f"The folder '{raw}' does not exist yet. The agent will find nothing there until you create it.")
+    # Removing an agent keeps its memory unless asked, so a new agent with an old name would inherit it.
+    memory = [("notes.md", "saved notes", spec.memory.notes), ("cards.db", "flashcards", spec.memory.srs)]
+    for file, what, used in memory:
+        if used and (ROOT / "data" / spec.name / file).is_file():
+            notes.append(f"An earlier agent called '{spec.name}' left {what} in data/{spec.name}/{file}. "
+                         f"This agent will use them as its own. Move that file to the Trash first if it should start fresh.")
     return notes
 
 

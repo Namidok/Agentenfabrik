@@ -90,11 +90,22 @@ def test_build_spec_gives_up_after_three_attempts():
         build_spec(mock, TRANSCRIPT)
 
 
-def test_schedule_trigger_is_mapped():
+def test_a_drafted_trigger_is_ignored():
+    """Nothing runs schedules or file watchers yet, so a drafted agent always starts when messaged."""
     draft = {**GOOD, "trigger_type": "schedule", "cron": "0 8 * * *"}
     spec = build_spec(MockProvider([jr(draft)]), TRANSCRIPT)
-    assert spec.trigger.type == "schedule"
-    assert spec.trigger.cron == "0 8 * * *"
+    assert spec.trigger.type == "manual" and spec.trigger.cron is None
+
+
+def test_nova_is_not_offered_a_trigger():
+    props = draft_schema()["properties"]
+    assert not {"trigger_type", "cron", "watch_path"} & set(props)
+
+
+def test_flashcard_tools_turn_on_the_flashcard_box():
+    draft = {**GOOD, "tools": ["srs.add", "srs.due", "srs.review"], "fs_read": []}
+    spec = build_spec(MockProvider([jr(draft)]), TRANSCRIPT)
+    assert spec.memory.srs is True and spec.memory.notes is False
 
 
 def test_draft_schema_offers_only_implemented_tools():
