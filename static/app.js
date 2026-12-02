@@ -37,7 +37,7 @@
     "srs.review": { icon: "card", label: "Grade flashcards", perm: () => "Its own card box" },
     "code.run": { icon: "gear", label: "Run C++ code", perm: () => "On this computer, not isolated" },
     "code.check_name": { icon: "gear", label: "Check C++ names", perm: () => "Compiles a tiny test" },
-    "script.run": { icon: "gear", label: "Run job-search programs", perm: () => "Only the listed programs in scripts/, on this computer" },
+    "script.run": { icon: "gear", label: "Run allowlisted programs", perm: () => "Only the listed programs in scripts/, on this computer" },
   };
   // How a tool call reads inside a reply: [icon, one call, several calls]
   const CALL_WORDS = {

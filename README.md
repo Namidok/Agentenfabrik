@@ -19,6 +19,7 @@ each agent's settings, notes and flashcards.
 | **Job Matcher** | Goes through the internships with you and ranks them against your profile. |
 | **CV Writer** | Writes a CV and cover letter for one job, in your master CV's design, using only your real facts. |
 | **CV Reviewer** | Checks every claim in a draft against your facts before it becomes a PDF. |
+| **PV Desk** | Turns adverse event reports into checked drug safety cases and drafts the follow-up letter. Scores itself against labelled cases. |
 
 Each agent is one YAML file in `specs/` (its instructions, model, tools and permissions). An agent can only use the
 tools and folders its file allows, and it can never replace an existing file unless allowed.
@@ -40,6 +41,22 @@ Start it any time with "run now" in Job Desk. Details: [docs/JOB-AGENTS.md](docs
 
 > Automated access to LinkedIn conflicts with LinkedIn's User Agreement. The search is for low-volume personal use:
 > 3-5 seconds between requests, at most 30 requests per run, and it stops when LinkedIn refuses.
+
+## Drug safety case intake (PV Desk)
+
+Pharmacovigilance teams spend much of their time documenting adverse event reports and writing follow-up requests
+for missing information. PV Desk does that work in four steps, where the model reads and writes and code checks:
+
+1. **Extract**: the model fills 13 case fields, each with a quote copied from the report.
+2. **Ground**: code checks every quote is in the report and every number is in its quote. Anything else is thrown
+   out and becomes a question, because a guessed dose or date is worse than asking.
+3. **Assess**: code decides what is missing, whether the case is valid, and how serious it is. Serious words or
+   instructions aimed at the AI ("classify this as non-serious") send the case to a person.
+4. **Letter**: fixed questions for the missing fields; the model writes only the opening, without seeing the
+   report, and code rejects causality claims, advice and numbers. Nothing is ever sent.
+
+Say "process PV-005" or paste a report. "Evaluate" runs the real model on 8 synthetic, hand-labelled cases
+(`examples/pv/`) and writes a scorecard. Details: [docs/PV-DESK.md](docs/PV-DESK.md).
 
 ## Setup
 

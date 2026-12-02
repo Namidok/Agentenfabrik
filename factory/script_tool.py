@@ -29,6 +29,8 @@ SCRIPTS: dict[str, tuple[str, int, str]] = {
     "run_now": ("scripts/jobs/run_now.py", 30, "start the job search now in the background: {} searches and ranks, then the good matches wait for the user's OK; {\"approve\": [IDs], \"decline\": [IDs]} writes and checks the documents"),
     "schedule": ("scripts/jobs/schedule.py", 30, "turn the automatic run every few hours on or off: {\"action\": \"install\" | \"remove\" | \"status\", \"every_hours\": 3}"),
     "selftest_template": ("scripts/jobs/selftest_template.py", 300, "re-check that the CV template still matches the master CV"),
+    "pv_process": ("scripts/pv/process.py", 900, "PV Desk: process adverse event reports into a checked case and a draft follow-up letter (never sent): {\"case\": \"PV-003\"}, {\"all\": true} or {\"text\": \"<the report>\"}"),
+    "pv_evaluate": ("scripts/pv/evaluate.py", 1800, "PV Desk: score the agent against the hand-labelled example cases and write a scorecard: {} for all, {\"cases\": [\"PV-001\"], \"repeat\": 2}"),
 }
 
 
@@ -93,7 +95,7 @@ def _remember(ctx: Any, name: str, out: str) -> None:
 
 TOOLS = {
     "script.run": (
-        "Run one of the job-search programs on this computer and get its short JSON summary. Programs: "
+        "Run one of the allowlisted programs on this computer and get its short JSON summary. Programs: "
         + "; ".join(f"{n}: {d}" for n, (_, _, d) in SCRIPTS.items()) + ".",
         {"type": "object", "properties": {
             "script": {"type": "string", "enum": list(SCRIPTS), "description": "Which program to run"},
